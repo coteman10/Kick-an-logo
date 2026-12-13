@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickGenerator VERSION 0.2.0)
+project(KickGenerator VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,7 @@ juce_add_binary_data(KickGeneratorFont SOURCES Resources/LabelFont.ttf)
 
 juce_add_plugin(KickGenerator
     COMPANY_NAME               "Giuzzepe"
+    COMPANY_COPYRIGHT          "Copyright (c) 2026 Giuzzepe"
     PLUGIN_MANUFACTURER_CODE   Gzpp
     PLUGIN_CODE                Kgen
     FORMATS                    VST3 Standalone

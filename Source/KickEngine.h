@@ -54,6 +54,122 @@ inline float osc (float p, int wave)
     return 4.0f * p - 4.0f;
 }
 
+
+constexpr int numEngines = 6;
+inline constexpr const char* engineNames[numEngines] =
+    { "MOOG MODULAR", "ARP 2600", "ARP 2500", "PHASEPLANT", "DIGITAKT", "ACOUSTIC" };
+
+// Modal model of a real bass drum (physical-modelling style):
+//  - batter head: inharmonic circular-membrane modes (ratios 1, 1.59, 2.14, 2.30, 2.65, 2.92)
+//    with upper modes dying faster
+//  - shell / air cavity resonance just below the fundamental
+//  - "tension modulation": pitch is pushed up by the hit and relaxes in ~30 ms
+//  - felt beater: short low-passed noise burst whose brightness follows velocity
+//  - tiny random detune per hit, like no two real hits are identical
+class AcousticKick
+{
+public:
+    static constexpr int numModes = 6;
+
+    void prepare (double sr) { sampleRate = (float) sr; active = false; }
+
+    void trigger (float vel, float f0, float decayMs, float glide)
+    {
+        velocity = vel;
+
+        rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+        const float human = 1.0f + 0.008f * (((float) (rng & 0xFFFFu) / 32768.0f) - 1.0f);
+        baseFreq = f0 * human;
+
+        static const float amp0[numModes] = { 1.00f, 0.50f, 0.32f, 0.24f, 0.15f, 0.10f };
+        const float t60 = std::max (0.05f, decayMs * 0.001f);
+        const float bright = 0.55f + 0.45f * vel;     // harder hit excites the upper modes more
+
+        for (int i = 0; i < numModes; ++i)
+        {
+            phase[i] = 0.0f;
+            env[i]   = 1.0f;
+            amp[i]   = amp0[i] * (i == 0 ? 1.0f : std::pow (bright, 0.7f * (float) i));
+            coef[i]  = std::pow (0.001f, 1.0f / ((t60 / (1.0f + 1.4f * (float) i)) * sampleRate));
+        }
+
+        cavPhase = 0.0f;
+        cavEnv   = 1.0f;
+        cavCoef  = std::pow (0.001f, 1.0f / (t60 * 0.8f * sampleRate));
+
+        glideAmt  = glide * 0.55f;
+        glideEnv  = 1.0f;
+        glideCoef = std::pow (0.001f, 1.0f / (0.030f * sampleRate));
+
+        clickEnv  = 1.0f;
+        clickCoef = std::pow (0.001f, 1.0f / (0.006f * sampleRate));
+        clickA    = 0.10f + 0.35f * vel;
+        lp1 = lp2 = 0.0f;
+
+        fade = 0.0f;
+        curFreq = baseFreq;
+        active = true;
+    }
+
+    void process (float& body, float& click)
+    {
+        if (! active)
+        {
+            body = click = 0.0f;
+            return;
+        }
+
+        static const float ratio[numModes] = { 1.00f, 1.59f, 2.14f, 2.30f, 2.65f, 2.92f };
+        const float gm = 1.0f + glideAmt * glideEnv;
+        curFreq = baseFreq * gm;
+
+        float sum = 0.0f;
+        for (int i = 0; i < numModes; ++i)
+        {
+            phase[i] += baseFreq * ratio[i] * gm / sampleRate;
+            phase[i] -= std::floor (phase[i]);
+            sum += amp[i] * env[i] * std::sin (kTwoPi * phase[i]);
+            env[i] *= coef[i];
+        }
+
+        cavPhase += baseFreq * 0.72f * (1.0f + 0.25f * glideAmt * glideEnv) / sampleRate;
+        cavPhase -= std::floor (cavPhase);
+        sum += 0.45f * cavEnv * std::sin (kTwoPi * cavPhase);
+        cavEnv *= cavCoef;
+
+        fade = std::min (1.0f, fade + 1.0f / (0.0004f * sampleRate));
+        const float velGain = 0.45f + 0.55f * velocity;
+        body = std::tanh (sum * 0.85f) * fade * velGain;   // soft peaks, like a real skin
+
+        rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+        const float noise = ((float) (rng & 0xFFFFu) / 32768.0f) - 1.0f;
+        lp1 += clickA * (noise - lp1);
+        lp2 += clickA * (lp1 - lp2);
+        click = lp2 * clickEnv * velGain * 2.2f;
+
+        glideEnv *= glideCoef;
+        clickEnv *= clickCoef;
+
+        if (env[0] < 0.0003f)
+            active = false;
+    }
+
+    bool  isActive() const { return active; }
+    float getFreq()  const { return curFreq; }
+    float getAmpEnv() const { return active ? env[0] : 0.0f; }
+
+private:
+    float sampleRate = 44100.0f;
+    bool  active = false;
+    float velocity = 1.0f, baseFreq = 50.0f, curFreq = 50.0f;
+    float phase[numModes] {}, env[numModes] {}, amp[numModes] {}, coef[numModes] {};
+    float cavPhase = 0.0f, cavEnv = 0.0f, cavCoef = 0.999f;
+    float glideAmt = 0.0f, glideEnv = 0.0f, glideCoef = 0.99f;
+    float clickEnv = 0.0f, clickCoef = 0.9f, clickA = 0.3f, lp1 = 0.0f, lp2 = 0.0f;
+    float fade = 1.0f;
+    uint32_t rng = 0xA341316Cu;
+};
+
 class KickVoice
 {
 public:
@@ -61,10 +177,19 @@ public:
     {
         sampleRate = (float) sr;
         active = false;
+        acoustic.prepare (sr);
     }
 
     void trigger (float vel, float baseHz, float decayMs, float pitchAmt, int engineIdx, int waveIdx)
     {
+        useAcoustic = engineIdx >= 5;
+        if (useAcoustic)
+        {
+            acoustic.trigger (vel, baseHz, decayMs, pitchAmt);
+            active = true;
+            return;
+        }
+
         profile      = &getProfile (engineIdx);
         wave         = waveIdx;
         velocity     = vel;
@@ -88,6 +213,13 @@ public:
     // Produces one sample of body and one sample of click transient.
     void process (float& body, float& click)
     {
+        if (useAcoustic)
+        {
+            acoustic.process (body, click);
+            active = acoustic.isActive();
+            return;
+        }
+
         if (! active || profile == nullptr)
         {
             body = 0.0f;
@@ -156,9 +288,8 @@ public:
     }
 
     bool  isActive()  const { return active; }
-    float getFreq()   const { return freq; }
-    float getAmpEnv() const { return active ? ampEnv : 0.0f; }
-    float getPitchEnv() const { return active ? pitchEnv : 0.0f; }
+    float getFreq()   const { return useAcoustic ? acoustic.getFreq() : freq; }
+    float getAmpEnv() const { return ! active ? 0.0f : (useAcoustic ? acoustic.getAmpEnv() : ampEnv); }
 
 private:
     float coefFor (float ms) const
@@ -166,6 +297,8 @@ private:
         return std::pow (0.001f, 1.0f / (std::max (0.1f, ms) * 0.001f * sampleRate));
     }
 
+    AcousticKick acoustic;
+    bool  useAcoustic = false;
     const EngineProfile* profile = nullptr;
     int   wave = 0;
     float sampleRate = 44100.0f;

@@ -4,10 +4,16 @@
 
 namespace ui
 {
-    const juce::Colour cream     { 0xfff2e8d5 };
-    const juce::Colour creamDark { 0xffe2d3b3 };
-    const juce::Colour orange    { 0xffe8590c };
-    const juce::Colour ink       { 0xff1c1b1a };
+    // Palette: fluorescent tubes on a black mirror
+    const juce::Colour bg      { 0xff05060a };
+    const juce::Colour text    { 0xffd3dcf2 };
+    const juce::Colour red     { 0xffff2a4d };
+    const juce::Colour yellow  { 0xffffe03a };
+    const juce::Colour green   { 0xff35ff8a };
+    const juce::Colour blue    { 0xff2f7bff };
+    const juce::Colour white   { 0xffeaf4ff };
+    const juce::Colour cyan    { 0xff2ff3ff };
+    const juce::Colour magenta { 0xffff2fd0 };
 
     // The label font is embedded in the plugin (Resources/LabelFont.ttf), so it
     // looks the same on every computer. Windows has no Helvetica, which is why
@@ -40,14 +46,13 @@ public:
                            float minPos, float maxPos, juce::Slider::SliderStyle,
                            juce::Slider&) override;
 
-    int getSliderThumbRadius (juce::Slider&) override { return 9; }
+    int getSliderThumbRadius (juce::Slider&) override { return 16; }   // room for the 3D handle's glow
 
     juce::Font getComboBoxFont (juce::ComboBox&) override { return ui::helvBold (13.0f); }
     juce::Font getPopupMenuFont() override { return ui::helvBold (13.0f); }
 };
 
-class KickGeneratorEditor : public juce::AudioProcessorEditor,
-                            private juce::Timer
+class KickGeneratorEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit KickGeneratorEditor (KickGeneratorProcessor&);
@@ -56,31 +61,14 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    void mouseDown  (const juce::MouseEvent&) override;
-    void mouseDrag  (const juce::MouseEvent&) override;
-    void mouseUp    (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseUp   (const juce::MouseEvent&) override;
 
 private:
-    void timerCallback() override;
-
-    // geometry
-    float colX (int i) const { return 280.0f + (float) i * 60.0f; }
-    juce::Point<float>     srcCentre (int i) const { return { 290.0f + (float) i * 100.0f, 135.0f }; }
-    juce::Point<float>     jackCentre (int i) const { return { colX (i), 268.0f }; }
-    juce::Rectangle<float> dropZone (int i) const { return { colX (i) - 30.0f, 240.0f, 60.0f, 290.0f }; }
-    juce::Rectangle<float> triggerRect() const { return juce::Rectangle<float> (50.0f, 50.0f).withCentre ({ 170.0f, 580.0f }); }
-    int hitSource (juce::Point<float>) const;
-    int hitColumn (juce::Point<float>) const;
-
-    // parameter helpers
-    float getValue (const juce::String& id) const;
-    void  setValue (const juce::String& id, float plain);
-    void  setDest (int src, int dest);
-    void  setSrcAmount (int src, float v);
+    float colX (int i) const { return 290.0f + (float) i * 70.0f; }
+    juce::Point<float> triggerCentre() const { return { 500.0f, 585.0f }; }
 
     void drawLabel (juce::Graphics&, const juce::String&, juce::Rectangle<int>, float size = 11.0f);
-    void drawCable (juce::Graphics&, juce::Point<float> from, juce::Point<float> to);
 
     KickGeneratorProcessor& proc;
     KickLookAndFeel lnf;
@@ -93,10 +81,7 @@ private:
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> fxAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> engineAtt, waveAtt;
 
-    int   dragSrc = -1;
-    bool  dragged = false;
-    juce::Point<float> dragStart, dragPos;
-    bool  triggerDown = false;
+    bool triggerDown = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KickGeneratorEditor)
 };

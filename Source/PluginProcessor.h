@@ -1,19 +1,35 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
-#include <array>
 #include "KickEngine.h"
 
 namespace pk
 {
-constexpr int numFx  = 8;
-constexpr int numSrc = 5;
+constexpr int numFx = 7;
 
 inline constexpr const char* fxNames[numFx] =
-    { "DRIVE", "CLIPPER", "MB COMP", "EQ", "BITCRUSH", "SUB", "CLICK", "TONE" };
+    { "DRIVE", "CLIPPER", "BITCRUSH", "SUB", "CLICK", "TONE", "LADDER" };
 
-inline constexpr const char* srcNames[numSrc] =
-    { "PITCH ENV", "AMP ENV", "LFO", "NOISE", "VELOCITY" };
+// Moog-style 4-pole transistor ladder low-pass with tanh saturation per stage.
+struct Ladder
+{
+    float s[4] { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    void reset() { for (auto& v : s) v = 0.0f; }
+
+    float process (float x, float fc, float k, float sr)
+    {
+        const float g = 1.0f - std::exp (-kTwoPi * std::min (fc, 0.45f * sr) / sr);
+
+        float prev = std::tanh (x - k * s[3]);
+        for (int i = 0; i < 4; ++i)
+        {
+            s[i] += g * (prev - std::tanh (s[i]));
+            prev = std::tanh (s[i]);
+        }
+        return s[3] * (1.0f + 0.7f * k);   // compensate the bass loss caused by resonance
+    }
+};
 }
 
 class KickGeneratorProcessor : public juce::AudioProcessor
@@ -51,59 +67,17 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<bool> uiTrigger { false };
 
-    // effective effect amounts (fader + cables), for the editor's live markers
-    std::array<std::atomic<float>, pk::numFx> fxDisplay;
-
 private:
-    struct BandComp
-    {
-        float env = 0.0f;
-        float atk = 0.0f, rel = 0.0f, thrDb = -12.0f, makeupDb = 4.0f;
-
-        void setup (float sr, float atkMs, float relMs, float thr, float makeup)
-        {
-            atk = std::exp (-1.0f / (sr * atkMs * 0.001f));
-            rel = std::exp (-1.0f / (sr * relMs * 0.001f));
-            thrDb = thr;
-            makeupDb = makeup;
-        }
-
-        float process (float x, float amt)
-        {
-            const float lvl = std::abs (x);
-            const float c = lvl > env ? atk : rel;
-            env = lvl + c * (env - lvl);
-
-            const float db = 20.0f * std::log10 (std::max (env, 1.0e-6f));
-            const float over = db - thrDb;
-            const float ratio = 1.0f + amt * 11.0f;
-            const float gr = over > 0.0f ? over * (1.0f - 1.0f / ratio) : 0.0f;
-            return x * juce::Decibels::decibelsToGain (-gr + amt * makeupDb);
-        }
-    };
-
     void startNote (int midiNote, float velocity);
-    void updateEq (float amt);
 
     pk::KickVoice voice;
+    pk::Ladder ladder;
     double sr = 44100.0;
-
-    juce::dsp::LinkwitzRileyFilter<float> splitA, splitB;
-    BandComp compLow, compMid, compHigh;
-
-    juce::dsp::IIR::Filter<float> eqLow, eqMid, eqHigh;
-    float lastEqAmt = -1.0f;
-
-    float lfoPhase = 0.0f, noiseSrc = 0.0f, noiseTarget = 0.0f;
-    int   noiseCounter = 0;
-    float lastVelocity = 1.0f;
 
     float subPhase = 0.0f;
     float crushHeld = 0.0f;
     int   crushCount = 0;
     float toneState = 0.0f, toneState2 = 0.0f;
-
-    uint32_t rng = 0x9E3779B9u;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KickGeneratorProcessor)
 };

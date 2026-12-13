@@ -1,7 +1,8 @@
-# Kick Generator
+# Kick generator
 
-by Giuzzepe. Generador de kicks analogicos (VST3, 64 bits, Windows) con 5 motores,
-onda base SINE/TRIANGLE y una matriz de cables para modulacion cruzada.
+Generador de kicks (VST3, 64 bits, Windows) con 6 motores, onda base sine/triangle
+y una interfaz de neones 3D inspirada en el trabajo de Ivan Navarro.
+El autor (Giuzzepe) figura solo en los metadatos del plugin.
 
 ## Obtener el .vst3
 
@@ -10,31 +11,30 @@ onda base SINE/TRIANGLE y una matriz de cables para modulacion cruzada.
    `KickGenerator-VST3-win64`.
 3. Descomprime y copia la carpeta `Kick Generator.vst3` a
    `C:\Program Files\Common Files\VST3\`, y reescanea plugins en tu DAW.
-4. Es un instrumento: cargalo en una pista MIDI y toca la nota C1 (nota 36 = TUNE).
+4. Es un instrumento: cargalo en una pista MIDI y toca la nota C1 (nota 36 = tune).
 
 ## Controles
 
-- **ENGINE**: Moog Modular, ARP 2600, ARP 2500, PhasePlant, Digitakt.
-- **WAVE**: SINE o TRIANGLE (onda base del kick).
-- **TUNE / DECAY / PITCH ENV / OUTPUT**: afinacion, duracion, barrido de pitch, volumen.
-- **8 faders de efectos**: DRIVE, CLIPPER, MB COMP, EQ, BITCRUSH, SUB, CLICK, TONE.
+- **engine**: moog modular, arp 2600, arp 2500, phaseplant, digitakt y **acoustic**
+  (modelado modal de un bombo real: modos inarmonicos de la membrana, resonancia de la
+  caja, golpe de maza de fieltro y variacion humana entre golpes; la velocidad cambia el
+  brillo). El selector wave no afecta a acoustic.
+- **wave**: sine o triangle (onda base de los motores analogicos).
+- **tune / decay / pitch env / output**: afinacion, duracion, barrido de pitch, volumen.
+- **faders de efectos**: drive, clipper, bitcrush, sub, click, tone y ladder
+  (filtro ladder estilo Moog de 4 polos; al subir el fader el corte baja de 20 kHz a ~120 Hz).
   Fader abajo = efecto apagado.
-- **Circulos de arriba** (PITCH ENV, AMP ENV, LFO, NOISE, VELOCITY): fuentes de modulacion.
-  Arrastra un circulo hasta el hoyito de un fader para conectar un cable; el fader
-  muestra una marca que se mueve con la modulacion. Clic en el circulo = cambia la
-  cantidad (25/50/75/100%), rueda del raton tambien. Clic derecho o soltar el cable
-  en el vacio = quitar cable.
-- **TRIGGER**: dispara el kick con el raton.
+- **trigger**: dispara el kick con el raton.
 
 ## Fuente de las etiquetas
 
-La interfaz usa Liberation Sans Bold incrustada (Resources/LabelFont.ttf, licencia SIL OFL,
-muy parecida a Helvetica Bold). Para usar Helvetica Bold original, reemplaza ese archivo por
-tu .ttf licenciado con el mismo nombre y recompila.
+Liberation Sans Bold incrustada (Resources/LabelFont.ttf, licencia SIL OFL, muy parecida a
+Helvetica Bold). Para usar Helvetica Bold original, reemplaza ese archivo por tu .ttf
+licenciado con el mismo nombre y recompila.
 
 ## Notas legales
 
-- Interfaz propia, no una copia de ningun plugin comercial.
+- Interfaz propia; el estilo neon es un homenaje estetico, no una copia de ninguna obra.
 - Los nombres Moog, ARP, PhasePlant y Digitakt son marcas de sus duenos y solo describen el
   caracter aproximado del sonido; no hay codigo ni samples de esos instrumentos. Si vas a
   publicar o vender el plugin, usa nombres propios para los motores.

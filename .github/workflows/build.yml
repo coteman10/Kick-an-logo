@@ -1,4 +1,4 @@
-name: Build PatchKick VST3 (Windows x64)
+name: Build Kick Generator VST3 (Windows x64)
 
 on:
   push:
@@ -14,10 +14,10 @@ jobs:
         run: cmake -B build -A x64
 
       - name: Build VST3
-        run: cmake --build build --config Release --target PatchKick_VST3 --parallel
+        run: cmake --build build --config Release --target KickGenerator_VST3 --parallel
 
       - name: Upload VST3
         uses: actions/upload-artifact@v4
         with:
-          name: PatchKick-VST3-win64
-          path: build/PatchKick_artefacts/Release/VST3/PatchKick.vst3
+          name: KickGenerator-VST3-win64
+          path: "build/KickGenerator_artefacts/Release/VST3/Kick Generator.vst3"

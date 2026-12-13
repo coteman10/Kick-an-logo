@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(PatchKick VERSION 0.1.0)
+project(KickGenerator VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,12 +12,16 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(JUCE)
 
-juce_add_plugin(PatchKick
-    COMPANY_NAME               "PatchKick"
-    PLUGIN_MANUFACTURER_CODE   Pkch
-    PLUGIN_CODE                Pkik
+# Label font embedded in the plugin (Liberation Sans Bold, SIL OFL).
+# Replace Resources/LabelFont.ttf to use another font.
+juce_add_binary_data(KickGeneratorFont SOURCES Resources/LabelFont.ttf)
+
+juce_add_plugin(KickGenerator
+    COMPANY_NAME               "Giuzzepe"
+    PLUGIN_MANUFACTURER_CODE   Gzpp
+    PLUGIN_CODE                Kgen
     FORMATS                    VST3 Standalone
-    PRODUCT_NAME               "PatchKick"
+    PRODUCT_NAME               "Kick Generator"
     IS_SYNTH                   TRUE
     NEEDS_MIDI_INPUT           TRUE
     NEEDS_MIDI_OUTPUT          FALSE
@@ -25,21 +29,22 @@ juce_add_plugin(PatchKick
     VST3_CATEGORIES            Instrument Synth
     COPY_PLUGIN_AFTER_BUILD    FALSE)
 
-target_sources(PatchKick PRIVATE
+target_sources(KickGenerator PRIVATE
     Source/KickEngine.h
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/PluginEditor.h
     Source/PluginEditor.cpp)
 
-target_compile_definitions(PatchKick PUBLIC
+target_compile_definitions(KickGenerator PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
-target_link_libraries(PatchKick
+target_link_libraries(KickGenerator
     PRIVATE
+        KickGeneratorFont
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

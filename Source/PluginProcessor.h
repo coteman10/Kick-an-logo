@@ -1,25 +1,26 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <array>
 #include "KickEngine.h"
 
 namespace pk
 {
-constexpr int numPads = 8;
-constexpr int numSrc  = 5;
+constexpr int numFx  = 8;
+constexpr int numSrc = 5;
 
-inline constexpr const char* padNames[numPads] =
+inline constexpr const char* fxNames[numFx] =
     { "DRIVE", "CLIPPER", "MB COMP", "EQ", "BITCRUSH", "SUB", "CLICK", "TONE" };
 
 inline constexpr const char* srcNames[numSrc] =
     { "PITCH ENV", "AMP ENV", "LFO", "NOISE", "VELOCITY" };
 }
 
-class PatchKickProcessor : public juce::AudioProcessor
+class KickGeneratorProcessor : public juce::AudioProcessor
 {
 public:
-    PatchKickProcessor();
-    ~PatchKickProcessor() override = default;
+    KickGeneratorProcessor();
+    ~KickGeneratorProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -30,7 +31,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "PatchKick"; }
+    const juce::String getName() const override { return "Kick Generator"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -50,17 +51,21 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<bool> uiTrigger { false };
 
+    // effective effect amounts (fader + cables), for the editor's live markers
+    std::array<std::atomic<float>, pk::numFx> fxDisplay;
+
 private:
     struct BandComp
     {
         float env = 0.0f;
-        float atk = 0.0f, rel = 0.0f, thrDb = -12.0f;
+        float atk = 0.0f, rel = 0.0f, thrDb = -12.0f, makeupDb = 4.0f;
 
-        void setup (float sr, float atkMs, float relMs, float thr)
+        void setup (float sr, float atkMs, float relMs, float thr, float makeup)
         {
             atk = std::exp (-1.0f / (sr * atkMs * 0.001f));
             rel = std::exp (-1.0f / (sr * relMs * 0.001f));
             thrDb = thr;
+            makeupDb = makeup;
         }
 
         float process (float x, float amt)
@@ -71,10 +76,9 @@ private:
 
             const float db = 20.0f * std::log10 (std::max (env, 1.0e-6f));
             const float over = db - thrDb;
-            const float ratio = 1.0f + amt * 7.0f;
+            const float ratio = 1.0f + amt * 11.0f;
             const float gr = over > 0.0f ? over * (1.0f - 1.0f / ratio) : 0.0f;
-            const float makeup = juce::Decibels::decibelsToGain (amt * 3.0f);
-            return x * juce::Decibels::decibelsToGain (-gr) * makeup;
+            return x * juce::Decibels::decibelsToGain (-gr + amt * makeupDb);
         }
     };
 
@@ -97,9 +101,9 @@ private:
     float subPhase = 0.0f;
     float crushHeld = 0.0f;
     int   crushCount = 0;
-    float toneState = 0.0f;
+    float toneState = 0.0f, toneState2 = 0.0f;
 
     uint32_t rng = 0x9E3779B9u;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PatchKickProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KickGeneratorProcessor)
 };

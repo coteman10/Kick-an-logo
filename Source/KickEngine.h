@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <cstdint>
 
-// PatchKick - kick voice with five selectable "engine" characters.
-// These are original approximations of the *behaviour* of each synth family
-// (pitch sweep, waveshape, click, digital grit). No code or samples from
-// any of the referenced instruments are used.
+// Kick Generator - kick voice with five selectable "engine" characters and a
+// selectable base wave (sine or triangle).
+// The engines are original approximations of the *behaviour* of each synth
+// family (pitch sweep speed, warmth, click, digital grit). No code or samples
+// from any referenced instrument are used.
 
 namespace pk
 {
@@ -18,9 +19,8 @@ struct EngineProfile
     const char* name;
     float startMult;      // pitch multiplier at t=0 when Pitch Env is at max
     float pitchDecayMs;   // speed of the pitch sweep
-    float tri;            // triangle amount in the body (0..1)
-    float pulse;          // soft-square amount in the body (0..1)
-    float fmIndex;        // 0 = pure oscillator, >0 = decaying FM
+    float sat;            // built-in warmth / saturation of the oscillator (0..1)
+    float fmIndex;        // 0 = plain oscillator, >0 = decaying phase modulation
     float fmRatio;        // modulator/carrier ratio
     float clickLevel;     // transient level
     float clickBright;    // transient brightness (0..1)
@@ -32,14 +32,26 @@ inline const EngineProfile& getProfile (int i)
 {
     static const EngineProfile profiles[] =
     {
-        //  name            start  pDec   tri    pulse  fmIdx  fmRat  click  bright hold  bits
-        { "MOOG MODULAR",   3.0f,  45.0f, 0.10f, 0.00f, 0.0f,  1.0f,  0.25f, 0.20f, 1,    0.0f  },
-        { "ARP 2600",       4.5f,  30.0f, 0.35f, 0.00f, 0.0f,  1.0f,  0.40f, 0.35f, 1,    0.0f  },
-        { "ARP 2500",       6.0f,  18.0f, 0.15f, 0.35f, 0.0f,  1.0f,  0.65f, 0.70f, 1,    0.0f  },
-        { "PHASEPLANT",     5.0f,  25.0f, 0.00f, 0.00f, 2.2f,  1.5f,  0.35f, 0.50f, 1,    0.0f  },
-        { "DIGITAKT",       4.0f,  32.0f, 0.00f, 0.10f, 0.0f,  1.0f,  0.50f, 0.60f, 2,    12.0f },
+        //  name            start  pDec   sat   fmIdx  fmRat  click  bright hold  bits
+        { "MOOG MODULAR",   3.0f,  45.0f, 0.50f, 0.0f,  1.0f,  0.30f, 0.20f, 1,    0.0f  },
+        { "ARP 2600",       4.5f,  30.0f, 0.25f, 0.0f,  1.0f,  0.45f, 0.35f, 1,    0.0f  },
+        { "ARP 2500",       6.0f,  18.0f, 0.00f, 0.0f,  1.0f,  0.70f, 0.70f, 1,    0.0f  },
+        { "PHASEPLANT",     5.0f,  25.0f, 0.00f, 2.2f,  1.5f,  0.40f, 0.50f, 1,    0.0f  },
+        { "DIGITAKT",       4.0f,  32.0f, 0.00f, 0.0f,  1.0f,  0.55f, 0.60f, 2,    12.0f },
     };
     return profiles[std::clamp (i, 0, 4)];
+}
+
+// wave: 0 = sine, 1 = triangle. Both start at a zero crossing, rising.
+inline float osc (float p, int wave)
+{
+    p -= std::floor (p);
+    if (wave == 0)
+        return std::sin (kTwoPi * p);
+
+    if (p < 0.25f) return 4.0f * p;
+    if (p < 0.75f) return 2.0f - 4.0f * p;
+    return 4.0f * p - 4.0f;
 }
 
 class KickVoice
@@ -51,9 +63,10 @@ public:
         active = false;
     }
 
-    void trigger (float vel, float baseHz, float decayMs, float pitchAmt, int engineIdx)
+    void trigger (float vel, float baseHz, float decayMs, float pitchAmt, int engineIdx, int waveIdx)
     {
         profile      = &getProfile (engineIdx);
+        wave         = waveIdx;
         velocity     = vel;
         baseFreq     = baseHz;
         pitchAmount  = pitchAmt;
@@ -68,7 +81,7 @@ public:
         clickLp      = 0.0f;
         ampCoef      = coefFor (decayMs);
         pitchCoef    = coefFor (profile->pitchDecayMs);
-        clickCoef    = coefFor (3.0f);
+        clickCoef    = coefFor (8.0f);
         active       = true;
     }
 
@@ -87,24 +100,21 @@ public:
         phase += freq / sampleRate;
         phase -= std::floor (phase);
 
-        float s;
+        float p = phase;
         if (profile->fmIndex > 0.0f)
         {
             fmPhase += freq * profile->fmRatio / sampleRate;
             fmPhase -= std::floor (fmPhase);
-            s = std::sin (kTwoPi * phase
-                          + profile->fmIndex * ampEnv * ampEnv * std::sin (kTwoPi * fmPhase));
+            p += profile->fmIndex * ampEnv * ampEnv * std::sin (kTwoPi * fmPhase) / kTwoPi;
         }
-        else
+
+        float b = osc (p, wave);
+
+        if (profile->sat > 0.0f)
         {
-            s = std::sin (kTwoPi * phase);
+            const float g = 1.0f + profile->sat * 2.0f;
+            b = std::tanh (g * b) / std::tanh (g);
         }
-
-        const float triangle = (2.0f / 3.14159265f) * std::asin (std::sin (kTwoPi * phase));
-        const float softSq   = std::tanh (3.0f * std::sin (kTwoPi * phase));
-        const float sineMix  = 1.0f - profile->tri - profile->pulse;
-
-        float b = s * sineMix + triangle * profile->tri + softSq * profile->pulse;
 
         if (profile->holdSamples > 1)
         {
@@ -129,12 +139,13 @@ public:
         const float velGain = 0.5f + 0.5f * velocity;
         body = b * ampEnv * fade * velGain;
 
-        // click: filtered noise burst
+        // click: filtered noise burst, level-matched between bright and dark settings
         rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
         const float noise = ((float) (rng & 0xFFFFu) / 32768.0f) - 1.0f;
         const float a = 0.05f + 0.9f * profile->clickBright;
         clickLp += a * (noise - clickLp);
-        click = clickLp * clickEnv * profile->clickLevel * velGain;
+        const float norm = 1.0f / std::sqrt (a / (2.0f - a));
+        click = clickLp * norm * clickEnv * profile->clickLevel * velGain;
 
         ampEnv   *= ampCoef;
         pitchEnv *= pitchCoef;
@@ -148,7 +159,6 @@ public:
     float getFreq()   const { return freq; }
     float getAmpEnv() const { return active ? ampEnv : 0.0f; }
     float getPitchEnv() const { return active ? pitchEnv : 0.0f; }
-    float getVelocity() const { return velocity; }
 
 private:
     float coefFor (float ms) const
@@ -157,6 +167,7 @@ private:
     }
 
     const EngineProfile* profile = nullptr;
+    int   wave = 0;
     float sampleRate = 44100.0f;
     bool  active = false;
     float velocity = 1.0f, baseFreq = 50.0f, pitchAmount = 0.5f, freq = 50.0f;
